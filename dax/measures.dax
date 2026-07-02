@@ -1,0 +1,140 @@
+// ============================================================
+// PAYMENTS DASHBOARD — DAX MEASURES
+// Copy these into Power BI Desktop via the Modeling tab
+// ============================================================
+
+
+// ── CORE VOLUME MEASURES ─────────────────────────────────────
+
+Total Volume = 
+SUM(fact_transactions[amount])
+
+Transaction Count = 
+COUNTROWS(fact_transactions)
+
+Avg Transaction Value = 
+DIVIDE(
+    [Total Volume],
+    [Transaction Count],
+    0
+)
+
+
+// ── APPROVAL & SUCCESS RATES ──────────────────────────────────
+
+Approved Transactions = 
+CALCULATE(
+    COUNTROWS(fact_transactions),
+    dim_status[status_category] = "Approved"
+)
+
+Approval Rate % = 
+DIVIDE(
+    [Approved Transactions],
+    [Transaction Count],
+    0
+) * 100
+
+Failed Transactions = 
+CALCULATE(
+    COUNTROWS(fact_transactions),
+    dim_status[status_category] = "Failed"
+)
+
+Failure Rate % = 
+DIVIDE(
+    [Failed Transactions],
+    [Transaction Count],
+    0
+) * 100
+
+
+// ── PROCESSING TIME ───────────────────────────────────────────
+
+Avg Processing Time (mins) = 
+AVERAGE(fact_transactions[processing_time_mins])
+
+// Flag slow transactions (>30 mins) for operational alerting
+Slow Transaction Count = 
+CALCULATE(
+    COUNTROWS(fact_transactions),
+    fact_transactions[processing_time_mins] > 30
+)
+
+
+// ── RECONCILIATION ────────────────────────────────────────────
+
+Total Expected Amount = 
+CALCULATE(
+    SUM(fact_transactions[amount]),
+    dim_status[status_category] = "Approved"
+)
+
+Total Settled Amount = 
+SUM(fact_transactions[settled_amount])
+
+Reconciliation Gap = 
+[Total Expected Amount] - [Total Settled Amount]
+
+Reconciliation Gap % = 
+DIVIDE(
+    [Reconciliation Gap],
+    [Total Expected Amount],
+    0
+) * 100
+
+
+// ── TIME INTELLIGENCE ─────────────────────────────────────────
+
+Volume Previous Month = 
+CALCULATE(
+    [Total Volume],
+    DATEADD(dim_date[date], -1, MONTH)
+)
+
+MoM Volume Growth % = 
+DIVIDE(
+    [Total Volume] - [Volume Previous Month],
+    [Volume Previous Month],
+    0
+) * 100
+
+Rolling 30D Volume = 
+CALCULATE(
+    [Total Volume],
+    DATESINPERIOD(
+        dim_date[date],
+        LASTDATE(dim_date[date]),
+        -30,
+        DAY
+    )
+)
+
+Volume YTD = 
+TOTALYTD(
+    [Total Volume],
+    dim_date[date]
+)
+
+
+// ── PSP BENCHMARKING ──────────────────────────────────────────
+
+PSP Success Rate % = 
+DIVIDE(
+    CALCULATE(
+        COUNTROWS(fact_transactions),
+        dim_status[status_category] = "Approved"
+    ),
+    COUNTROWS(fact_transactions),
+    0
+) * 100
+
+// Rank PSPs by volume for leaderboard visual
+PSP Volume Rank = 
+RANKX(
+    ALL(dim_psp[psp_name]),
+    [Total Volume],
+    ,
+    DESC,
+    DENSE
+)
